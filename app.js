@@ -408,6 +408,74 @@ function saveAndRefresh() {
     updateStats();
 }
 
+function openSpreadsheetView() {
+    const standardView = document.getElementById('standardShelfView');
+    const spreadsheetView = document.getElementById('spreadsheetView');
+    if (!standardView || !spreadsheetView) return;
+    standardView.classList.add('hidden');
+    spreadsheetView.classList.remove('hidden');
+    renderSpreadsheetView();
+}
+
+function closeSpreadsheetView() {
+    const standardView = document.getElementById('standardShelfView');
+    const spreadsheetView = document.getElementById('spreadsheetView');
+    if (!standardView || !spreadsheetView) return;
+    spreadsheetView.classList.add('hidden');
+    standardView.classList.remove('hidden');
+}
+
+function renderSpreadsheetView() {
+    const body = document.getElementById('spreadsheetTableBody');
+    const title = document.getElementById('spreadsheetViewTitle');
+    const subtitle = document.getElementById('spreadsheetViewSubtitle');
+    if (!body || !title || !subtitle) return;
+
+    const rows = currentRow ? products.filter(p => ((p.Location || p['Stock Location'] || '').trim() === currentRow.trim())) : products;
+    title.innerText = currentRow ? `Excel view — ${currentRow}` : 'Excel view';
+    subtitle.innerText = currentRow ? `Editing ${rows.length} products on shelf ${currentRow}` : `Editing ${rows.length} products`;
+
+    body.innerHTML = '';
+    rows.forEach(product => {
+        const eanValues = Array.isArray(product['EAN13']) ? product['EAN13'] : (product['EAN13'] ? [product['EAN13']] : []);
+        const eanText = eanValues.join(', ');
+        const shelfText = (product.Location || product['Stock Location'] || '').trim();
+        const tr = document.createElement('tr');
+        tr.dataset.id = String(product['Product ID']);
+        tr.className = 'border-b border-slate-200';
+        tr.innerHTML = `
+            <td class="px-3 py-3 align-top text-[11px] text-slate-600">${product['Product ID']}</td>
+            <td class="px-3 py-3 align-top text-[11px] text-slate-600">${product['Tootekood'] || ''}</td>
+            <td class="px-3 py-3 align-top text-[11px] text-slate-800">${product['Nimi'] || ''}</td>
+            <td class="px-3 py-3 align-top text-[11px] text-slate-600">${eanText}</td>
+            <td class="px-3 py-3 align-top text-[11px] text-slate-600">${shelfText}</td>
+            <td class="px-3 py-3 align-top">
+                <input class="spreadsheet-stock-location-input w-full rounded-xl border border-slate-200 px-3 py-2 text-[11px] text-slate-700" value="${shelfText.replace(/"/g, '&quot;')}" />
+            </td>
+        `;
+        body.appendChild(tr);
+    });
+}
+
+function saveSpreadsheetChanges() {
+    const rows = document.querySelectorAll('#spreadsheetTableBody tr');
+    rows.forEach(row => {
+        const id = row.dataset.id;
+        if (!id) return;
+        const locationInput = row.querySelector('.spreadsheet-stock-location-input');
+        if (!locationInput) return;
+        const newLocation = locationInput.value.trim();
+
+        const idx = products.findIndex(p => String(p['Product ID']) === String(id));
+        if (idx === -1) return;
+        products[idx].Location = newLocation;
+        products[idx]['Stock Location'] = newLocation;
+        syncToCloud(products[idx]);
+    });
+    saveAndRefresh();
+    renderSpreadsheetView();
+}
+
 function setRow(r) { 
     const rInput = document.getElementById('rowInput');
     if(rInput) rInput.value = r; 
