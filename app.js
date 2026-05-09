@@ -554,13 +554,13 @@ function updateUIState() {
 
 function renderDropZone() {
     const dz = document.getElementById('dropZone');
-    if(!dz) return;
-    const active = [...new Set(products.map(p => (p.Location || "").trim()).filter(l => l !== ""))];
-    const items = products.filter(p => (p.Location || "").trim() === (currentRow || "").trim());
+    if (!dz) return;
+    const active = [...new Set(products.map(p => normalizeShelfName(p.Location || p['Stock Location'] || '')).filter(l => l !== ""))];
+    const items = products.filter(p => normalizeShelfName(p.Location || p['Stock Location'] || '') === normalizeShelfName(currentRow || ""));
     if (!currentRow) {
         dz.innerHTML = `<div class="text-center py-6"><p class="text-[9px] font-bold text-gray-400 mb-6 uppercase tracking-widest underline underline-offset-4">Aktiivsed Riiulid</p><div class="grid grid-cols-1 gap-3" id="shelfBtnContainer"></div></div>`;
         const container = document.getElementById('shelfBtnContainer');
-        active.sort().forEach(name => {
+        active.sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })).forEach(name => {
             const w = document.createElement('div'); w.className = "flex gap-2 items-stretch";
             const b = document.createElement('button'); b.className = "flex-1 bg-white border-2 border-blue-500 text-blue-600 p-4 rounded-2xl text-xs font-black shadow-md text-left truncate"; b.innerText = name; b.onclick = () => setRow(name);
             const e = document.createElement('button'); e.className = "bg-gray-100 border-2 border-gray-200 text-gray-400 px-4 rounded-2xl text-xs"; e.innerText = "✎"; e.onclick = (ev) => { ev.stopPropagation(); renameShelf(name); };
