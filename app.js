@@ -395,9 +395,10 @@ async function pullFromCloud(silent = false) {
         for (let i = 1; i < data.length; i++) {
             const idx = products.findIndex(p => String(p['Product ID']) === String(data[i][0]));
             if (idx !== -1) {
-                // Update location only
-                if ((products[idx].Location || "").trim() !== (data[i][3] || "").trim()) {
-                    products[idx].Location = (data[i][3] || "").trim();
+                // Update location only if local is empty and server has value
+                const serverLoc = (data[i][3] || "").trim();
+                if (serverLoc && !products[idx].Location) {
+                    products[idx].Location = serverLoc;
                     changed = true;
                 }
                 // Update EAN13 only when server provides a valid EAN value/array
