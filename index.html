@@ -127,6 +127,9 @@
                                 <button onclick="saveSpreadsheetChanges()" class="bg-blue-600 text-white px-3 py-2 rounded-xl text-[10px] font-bold uppercase">Save all</button>
                             </div>
                         </div>
+                        <div class="mb-4">
+                            <input id="spreadsheetSearch" type="text" placeholder="Search ID, name, EAN, location..." class="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm text-slate-700 shadow-sm focus:border-blue-500 outline-none" oninput="renderSpreadsheetView()" />
+                        </div>
                         <div class="overflow-x-auto max-h-[70vh]">
                             <table id="spreadsheetTable" class="min-w-full text-left text-sm border-separate border-spacing-y-2">
                                 <thead class="bg-slate-100 sticky top-0">

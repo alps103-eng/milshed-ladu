@@ -429,9 +429,21 @@ function renderSpreadsheetView() {
     const body = document.getElementById('spreadsheetTableBody');
     const title = document.getElementById('spreadsheetViewTitle');
     const subtitle = document.getElementById('spreadsheetViewSubtitle');
+    const searchInput = document.getElementById('spreadsheetSearch');
     if (!body || !title || !subtitle) return;
 
-    const rows = currentRow ? products.filter(p => ((p.Location || p['Stock Location'] || '').trim() === currentRow.trim())) : products;
+    const searchQuery = searchInput ? normalizeText(searchInput.value) : '';
+    let rows = currentRow ? products.filter(p => ((p.Location || p['Stock Location'] || '').trim() === currentRow.trim())) : products;
+    if (searchQuery) {
+        rows = rows.filter(product => {
+            const id = normalizeText(product['Product ID']);
+            const name = normalizeText(product['Nimi']);
+            const code = normalizeText(product['Tootekood']);
+            const ean = normalizeText(Array.isArray(product['EAN13']) ? product['EAN13'].join(' ') : (product['EAN13'] || ''));
+            const location = normalizeText((product.Location || product['Stock Location'] || ''));
+            return id.includes(searchQuery) || name.includes(searchQuery) || code.includes(searchQuery) || ean.includes(searchQuery) || location.includes(searchQuery);
+        });
+    }
     title.innerText = currentRow ? `Excel view — ${currentRow}` : 'Excel view';
     subtitle.innerText = currentRow ? `Editing ${rows.length} products on shelf ${currentRow}` : `Editing ${rows.length} products`;
 
