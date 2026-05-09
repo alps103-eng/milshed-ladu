@@ -102,49 +102,70 @@ function setupSplitter() {
     if (!splitter || !leftPanel || !rightPanel) return;
 
     let isDragging = false;
-    splitter.addEventListener('mousedown', (e) => {
-        isDragging = true;
-        document.body.style.cursor = 'col-resize';
-        e.preventDefault();
-    });
+    let rafId = null;
+    let pendingX = 0;
 
-    document.addEventListener('mouseup', () => {
-        if (!isDragging) return;
-        isDragging = false;
-        document.body.style.cursor = '';
-    });
-
-    document.addEventListener('mousemove', (e) => {
-        if (!isDragging) return;
+    const setSplitterWidth = (clientX) => {
         const container = leftPanel.parentElement;
         if (!container) return;
         const bounds = container.getBoundingClientRect();
-        let newWidth = e.clientX - bounds.left;
+        let newWidth = clientX - bounds.left;
         newWidth = Math.max(220, Math.min(newWidth, Math.max(bounds.width * 0.7, 380)));
         leftPanel.style.width = `${newWidth}px`;
         leftPanel.style.flex = '0 0 auto';
         rightPanel.style.flex = '1 1 auto';
+    };
+
+    const startDrag = () => {
+        isDragging = true;
+        document.body.style.cursor = 'col-resize';
+        leftPanel.style.transition = 'none';
+        rightPanel.style.transition = 'none';
+    };
+
+    const stopDrag = () => {
+        if (!isDragging) return;
+        isDragging = false;
+        document.body.style.cursor = '';
+        leftPanel.style.transition = '';
+        rightPanel.style.transition = '';
+        if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = null;
+        }
+    };
+
+    const scheduleMove = (clientX) => {
+        pendingX = clientX;
+        if (rafId) return;
+        rafId = requestAnimationFrame(() => {
+            setSplitterWidth(pendingX);
+            rafId = null;
+        });
+    };
+
+    splitter.addEventListener('mousedown', (e) => {
+        startDrag();
+        e.preventDefault();
+    });
+
+    document.addEventListener('mouseup', stopDrag);
+    document.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        scheduleMove(e.clientX);
     });
 
     // support touch
     splitter.addEventListener('touchstart', (e) => {
-        isDragging = true;
-        document.body.style.cursor = 'col-resize';
+        startDrag();
         e.preventDefault();
     });
-    document.addEventListener('touchend', () => { isDragging = false; document.body.style.cursor = ''; });
+    document.addEventListener('touchend', stopDrag);
     document.addEventListener('touchmove', (e) => {
         if (!isDragging) return;
         const touch = e.touches[0];
-        const container = leftPanel.parentElement;
-        if (!container) return;
-        const bounds = container.getBoundingClientRect();
-        let newWidth = touch.clientX - bounds.left;
-        newWidth = Math.max(220, Math.min(newWidth, Math.max(bounds.width * 0.7, 380)));
-        leftPanel.style.width = `${newWidth}px`;
-        leftPanel.style.flex = '0 0 auto';
-        rightPanel.style.flex = '1 1 auto';
-    });
+        scheduleMove(touch.clientX);
+    }, { passive: false });
 }
 
 function renderProductList(query = "") {
