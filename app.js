@@ -1,6 +1,7 @@
 // app.js
 
 const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzn4EvvzN99et-k-N0gqaBuN1-82SDGHwc7l7P6zd9YHqZcFhkg5tkbkO557c6GcSlnBg/exec";
+const LOCALSTORAGE_KEY = 'milshed_inventory_updates_adress_new';
 
 let products = [];
 let currentRow = "";
@@ -15,15 +16,18 @@ const normalizeText = (str) => {
 };
 
 window.onload = () => {
-    const saved = localStorage.getItem('milshed_inventory_updates');
+    const saved = localStorage.getItem(LOCALSTORAGE_KEY);
     products = saved ? JSON.parse(saved) : (typeof productData !== 'undefined' ? productData : []);
     
-    // Migrate single EAN13 to array format
+    // Migrate single EAN13 to array format and preserve stock location alias
     products.forEach(p => {
         if (typeof p.EAN13 === 'string') {
             p.EAN13 = p.EAN13 && p.EAN13 !== '0' ? [p.EAN13] : [];
         } else if (!Array.isArray(p.EAN13)) {
             p.EAN13 = [];
+        }
+        if (!p['Stock Location'] && p.Location) {
+            p['Stock Location'] = p.Location;
         }
     });
     
@@ -244,16 +248,22 @@ function handleProductClick(product) {
 async function assignProduct(id) {
     if (!currentRow) return;
     const idx = products.findIndex(p => String(p['Product ID']) === String(id));
-    if (idx !== -1) { 
-        products[idx].Location = currentRow.trim(); 
-        syncToCloud(products[idx]); 
-        saveAndRefresh(); 
+    if (idx !== -1) {
+        products[idx].Location = currentRow.trim();
+        products[idx]['Stock Location'] = currentRow.trim();
+        syncToCloud(products[idx]);
+        saveAndRefresh();
     }
 }
 
 async function removeProduct(id) {
     const idx = products.findIndex(p => String(p['Product ID']) === String(id));
-    if (idx !== -1) { products[idx].Location = ""; syncToCloud(products[idx]); saveAndRefresh(); }
+    if (idx !== -1) {
+        products[idx].Location = "";
+        products[idx]['Stock Location'] = "";
+        syncToCloud(products[idx]);
+        saveAndRefresh();
+    }
 }
 
 async function addProductEAN(id) {
@@ -370,7 +380,7 @@ async function pullFromCloud(silent = false) {
 }
 
 function saveAndRefresh() {
-    localStorage.setItem('milshed_inventory_updates', JSON.stringify(products));
+    localStorage.setItem(LOCALSTORAGE_KEY, JSON.stringify(products));
     renderDropZone(); 
     const sInput = document.getElementById('productSearch');
     renderProductList(sInput ? sInput.value : ""); 
@@ -545,11 +555,29 @@ function updateStats() {
     const counter = document.getElementById('stats-counter');
     if(counter) counter.innerText = `T: ${products.length.toLocaleString()} / A: ${products.filter(p => p.Location).length}`; 
 }
+function escapeCsv(value) {
+    const str = value === null || value === undefined ? '' : String(value);
+    return `"${str.replace(/"/g, '""')}"`;
+}
+
 function exportData() {
-    const list = products.filter(p => p.Location);
-    let csv = "ID,Name,Location\n";
-    list.forEach(p => csv += `${p['Product ID']},"${p.Nimi}",${p.Location}\n`);
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `export.csv`; a.click();
+    if (products.length === 0) return;
+    const sample = products[0];
+    const headers = sample._rawRow ? Object.keys(sample._rawRow) : ['Product ID', 'Tootekood', 'Nimi', 'EAN13', 'Stock Location', 'Location'];
+    const csvLines = [headers.map(escapeCsv).join(',')];
+
+    products.forEach(p => {
+        const rawRow = p._rawRow ? { ...p._rawRow } : {};
+        rawRow['Stock Location'] = p.Location || p['Stock Location'] || '';
+        rawRow['Location'] = rawRow['Location'] || '';
+        const row = headers.map(h => escapeCsv(rawRow[h] ?? ''));
+        csvLines.push(row.join(','));
+    });
+
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csvLines.join('\n')], { type: 'text/csv' }));
+    a.download = `adress_new_export.csv`;
+    a.click();
 }
 
 function enterManifestMode(shelfList) {
