@@ -448,9 +448,8 @@ function renderSpreadsheetView() {
             <td class="px-3 py-3 align-top text-[11px] text-slate-600">${product['Tootekood'] || ''}</td>
             <td class="px-3 py-3 align-top text-[11px] text-slate-800">${product['Nimi'] || ''}</td>
             <td class="px-3 py-3 align-top text-[11px] text-slate-600">${eanText}</td>
-            <td class="px-3 py-3 align-top text-[11px] text-slate-600">${shelfText}</td>
             <td class="px-3 py-3 align-top">
-                <input class="spreadsheet-stock-location-input w-full rounded-xl border border-slate-200 px-3 py-2 text-[11px] text-slate-700" value="${shelfText.replace(/"/g, '&quot;')}" />
+                <input class="spreadsheet-location-input w-full rounded-xl border border-slate-200 px-3 py-2 text-[11px] text-slate-700" value="${shelfText.replace(/"/g, '&quot;')}" />
             </td>
         `;
         body.appendChild(tr);
@@ -462,7 +461,7 @@ function saveSpreadsheetChanges() {
     rows.forEach(row => {
         const id = row.dataset.id;
         if (!id) return;
-        const locationInput = row.querySelector('.spreadsheet-stock-location-input');
+        const locationInput = row.querySelector('.spreadsheet-location-input');
         if (!locationInput) return;
         const newLocation = locationInput.value.trim();
 
