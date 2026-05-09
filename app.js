@@ -31,7 +31,18 @@ const normalizeShelfName = (value) => {
 
 window.onload = () => {
     const saved = localStorage.getItem(LOCALSTORAGE_KEY);
-    products = saved ? JSON.parse(saved) : (typeof productData !== 'undefined' ? productData : []);
+    if (saved) {
+        products = JSON.parse(saved);
+        // Add _rawRow from productData for export functionality
+        if (typeof productData !== 'undefined') {
+            products.forEach(p => {
+                const original = productData.find(op => op['Product ID'] === p['Product ID']);
+                if (original && original._rawRow) p._rawRow = original._rawRow;
+            });
+        }
+    } else {
+        products = (typeof productData !== 'undefined' ? productData : []);
+    }
     
     // Migrate single EAN13 to array format and normalize shelf locations
     products.forEach(p => {
@@ -419,7 +430,12 @@ async function pullFromCloud(silent = false) {
 }
 
 function saveAndRefresh() {
-    localStorage.setItem(LOCALSTORAGE_KEY, JSON.stringify(products));
+    // Save without _rawRow to reduce localStorage size
+    const toSave = products.map(p => {
+        const { _rawRow, ...rest } = p;
+        return rest;
+    });
+    localStorage.setItem(LOCALSTORAGE_KEY, JSON.stringify(toSave));
     renderDropZone(); 
     const sInput = document.getElementById('productSearch');
     renderProductList(sInput ? sInput.value : ""); 
@@ -691,19 +707,23 @@ function exportData() {
     if (products.length === 0) return;
     const sample = products[0];
     const headers = sample._rawRow ? Object.keys(sample._rawRow) : ['Product ID', 'Tootekood', 'Nimi', 'EAN13', 'Stock Location', 'Location'];
-    const csvLines = [headers.map(escapeCsv).join(',')];
 
-    products.forEach(p => {
+    const rows = products.map(p => {
         const rawRow = p._rawRow ? { ...p._rawRow } : {};
         rawRow['Stock Location'] = p.Location || p['Stock Location'] || '';
         rawRow['Location'] = rawRow['Location'] || '';
-        const row = headers.map(h => escapeCsv(rawRow[h] ?? ''));
-        csvLines.push(row.join(','));
+        return headers.map(h => rawRow[h] ?? '');
     });
 
+    const worksheetData = [headers, ...rows];
+    const worksheet = XLSX.utils.aoa_to_sheet(worksheetData);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Sheet1');
+    const workbookBuffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+    const blob = new Blob([workbookBuffer], { type: 'application/octet-stream' });
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([csvLines.join('\n')], { type: 'text/csv' }));
-    a.download = `adress_new_export.csv`;
+    a.href = URL.createObjectURL(blob);
+    a.download = `adress_new_export.xlsx`;
     a.click();
 }
 
