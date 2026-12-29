@@ -4,7 +4,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Milshed Warehouse</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        (function () {
+            var forceLegacy = /(?:^|[?&])legacy=1(?:&|$)/.test(window.location.search);
+            var legacy = forceLegacy || !window.Promise || !window.URLSearchParams || !window.Set || !Array.prototype.includes;
+            window.milshedLegacyMode = legacy;
+            if (legacy) {
+                document.documentElement.className += ' legacy-mode';
+                document.write('<link rel="stylesheet" href="https://unpkg.com/tailwindcss@1.9.6/dist/tailwind.min.css">');
+                document.write('<link rel="stylesheet" href="legacy.css?v=ios6-20261229-r2">');
+            } else {
+                document.write('<script src="https://cdn.tailwindcss.com"><\/script>');
+            }
+        }());
+    </script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <style>
         body { touch-action: pan-y; position: fixed; width: 100%; height: 100%; }
@@ -185,8 +198,19 @@
         </div>
     </div>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha512-WD5F6oV6YWv9M8pKC12eGfRzhaRuH23F8xgBznTR/cZlA5Gg87J8UoDA0SBBid8MH9YR+uA7mYT7jFHRxxn+6w==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script src="data.js"></script> 
-    <script src="app.js?v=manifest-groups-20261229"></script>
+    <script>
+        if (window.milshedLegacyMode) {
+            document.write('<script src="https://cdn.jsdelivr.net/npm/core-js@2.6.12/client/shim.min.js"><\/script>');
+        }
+    </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script>
+        (function () {
+            var dataFile = window.milshedLegacyMode ? 'data-legacy.js?v=ios6-20261229-r2' : 'data.js';
+            var appFile = window.milshedLegacyMode ? 'app-legacy.js?v=ios6-20261229-r2' : 'app.js?v=ios6-20261229-r2';
+            document.write('<script src="' + dataFile + '"><\/script>');
+            document.write('<script src="' + appFile + '"><\/script>');
+        }());
+    </script>
 </body>
 </html>

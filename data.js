@@ -1,4 +1,4 @@
-const productData = [
+var productData = [
   {
     "Product ID": "6",
     "Tootekood": "00103B",

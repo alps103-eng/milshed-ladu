@@ -1,0 +1,95 @@
+html.legacy-mode,
+html.legacy-mode body {
+    width: 100%;
+    height: auto;
+    min-height: 100%;
+}
+
+html.legacy-mode body {
+    display: block;
+    position: relative;
+    overflow: auto;
+}
+
+html.legacy-mode .flex,
+html.legacy-mode .main-container,
+html.legacy-mode #shelf-nav {
+    display: block !important;
+}
+
+html.legacy-mode .hidden {
+    display: none !important;
+}
+
+html.legacy-mode .main-container {
+    width: 100%;
+    height: auto;
+    overflow: visible;
+}
+
+html.legacy-mode .side-panel {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: 34vh !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: hidden;
+    border-right: 0;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+html.legacy-mode .side-panel.collapsed {
+    height: 64px !important;
+}
+
+html.legacy-mode #productList {
+    height: 24vh;
+    overflow: auto;
+}
+
+html.legacy-mode .shelf-panel {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 60vh;
+    overflow: visible;
+}
+
+html.legacy-mode .splitter {
+    display: none !important;
+}
+
+html.legacy-mode .sticky-search {
+    position: static;
+}
+
+html.legacy-mode .sticky-search input {
+    width: 70%;
+}
+
+html.legacy-mode header > div {
+    display: block;
+    margin-bottom: 6px;
+}
+
+html.legacy-mode #bulkModal,
+html.legacy-mode #groupsModal {
+    overflow: auto;
+}
+
+html.legacy-mode #bulkModal > div,
+html.legacy-mode #groupsModal > div {
+    display: block;
+    overflow: auto;
+}
+
+html.legacy-mode #bulkChecklist {
+    height: 42vh;
+    overflow: auto;
+}
+
+html.legacy-mode #manifestGroupList {
+    height: 56vh;
+    overflow: auto;
+}
