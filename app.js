@@ -2,11 +2,16 @@
 
 const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzn4EvvzN99et-k-N0gqaBuN1-82SDGHwc7l7P6zd9YHqZcFhkg5tkbkO557c6GcSlnBg/exec";
 const LOCALSTORAGE_KEY = 'milshed_inventory_updates_adress_new';
+const MANIFEST_GROUPS_KEY = 'milshed_manifest_groups_v1';
+const SHELF_ALIASES_KEY = 'milshed_shelf_aliases_v1';
 
 let products = [];
 let currentRow = "";
 let selectedShelves = new Set();
 let spreadsheetSearchTimer = null;
+let manifestGroups = [];
+let shelfAliases = {};
+let editingManifestGroupId = null;
 
 const escapeHtml = (str) => {
     return String(str)
@@ -28,6 +33,37 @@ const normalizeText = (str) => {
 const normalizeShelfName = (value) => {
     return String(value || '').trim().toUpperCase();
 };
+
+const readLocalJson = (key, fallback) => {
+    try {
+        const stored = localStorage.getItem(key);
+        return stored ? JSON.parse(stored) : fallback;
+    } catch (error) {
+        return fallback;
+    }
+};
+
+function saveManifestGroups() {
+    localStorage.setItem(MANIFEST_GROUPS_KEY, JSON.stringify(manifestGroups));
+}
+
+function saveShelfAliases() {
+    localStorage.setItem(SHELF_ALIASES_KEY, JSON.stringify(shelfAliases));
+}
+
+function resolveShelfName(name) {
+    let resolved = normalizeShelfName(name);
+    const visited = new Set();
+    while (shelfAliases[resolved] && !visited.has(resolved)) {
+        visited.add(resolved);
+        resolved = normalizeShelfName(shelfAliases[resolved]);
+    }
+    return resolved;
+}
+
+function createManifestGroupId() {
+    return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
 
 window.onload = () => {
     const saved = localStorage.getItem(LOCALSTORAGE_KEY);
@@ -58,6 +94,19 @@ window.onload = () => {
         p['Stock Location'] = normalizeShelfName(p['Stock Location']);
     });
 
+    const storedGroups = readLocalJson(MANIFEST_GROUPS_KEY, []);
+    manifestGroups = Array.isArray(storedGroups) ? storedGroups
+        .filter(group => group && typeof group.name === 'string' && Array.isArray(group.shelves))
+        .map(group => ({
+            id: String(group.id || createManifestGroupId()),
+            name: group.name.trim(),
+            shelves: [...new Set(group.shelves.map(normalizeShelfName).filter(Boolean))]
+        })) : [];
+    const storedAliases = readLocalJson(SHELF_ALIASES_KEY, {});
+    shelfAliases = storedAliases && typeof storedAliases === 'object' && !Array.isArray(storedAliases)
+        ? Object.fromEntries(Object.entries(storedAliases).map(([oldName, newName]) => [normalizeShelfName(oldName), normalizeShelfName(newName)]).filter(([oldName, newName]) => oldName && newName))
+        : {};
+
     updateStats();
     renderProductList("");
     renderDropZone();
@@ -67,9 +116,9 @@ window.onload = () => {
     const multiFromUrl = urlParams.get('multi');
 
     if (multiFromUrl) {
-        enterManifestMode(multiFromUrl.split(',').map(s => decodeURIComponent(s)));
+        enterManifestMode(multiFromUrl.split(','));
     } else if (shelfFromUrl) {
-        setRow(decodeURIComponent(shelfFromUrl));
+        setRow(shelfFromUrl);
     }
 
     setInterval(() => { pullFromCloud(true); }, 30000);
@@ -641,44 +690,165 @@ function renderDropZone() {
     dz.appendChild(container);
 }
 
-function openBulkModal() {
-    const active = [...new Set(products.map(p => (p.Location || "").trim()).filter(l => l !== ""))].sort();
+function openBulkModal(groupId = null) {
+    const group = manifestGroups.find(item => item.id === groupId);
+    editingManifestGroupId = group ? group.id : null;
+    const active = new Set(products.map(p => normalizeShelfName(p.Location || p['Stock Location'] || '')).filter(Boolean));
+    if (group) group.shelves.forEach(name => active.add(name));
     const c = document.getElementById('bulkChecklist');
     c.innerHTML = ""; selectedShelves.clear();
-    active.forEach(name => {
+    [...active].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })).forEach(name => {
         const item = document.createElement('div'); item.className = "flex items-center p-4 bg-white border-2 border-gray-100 rounded-2xl cursor-pointer transition-all active:scale-[0.98]";
         item.innerHTML = `<div class="w-6 h-6 border-2 border-gray-300 rounded-md mr-4 flex items-center justify-center checkbox-box"></div><span class="font-bold text-slate-700 text-xs">${name}</span>`;
-        item.onclick = () => {
+        const setSelected = state => {
             const box = item.querySelector('.checkbox-box');
-            if (selectedShelves.has(name)) { selectedShelves.delete(name); item.classList.remove('checkbox-selected'); box.innerHTML = ""; box.classList.remove('bg-purple-600', 'border-purple-600'); }
-            else { selectedShelves.add(name); item.classList.add('checkbox-selected'); box.innerHTML = "✓"; box.classList.add('bg-purple-600', 'border-purple-600', 'text-white'); }
+            if (state) {
+                selectedShelves.add(name);
+                item.classList.add('checkbox-selected');
+                box.innerHTML = "✓";
+                box.classList.add('bg-purple-600', 'border-purple-600', 'text-white');
+            } else {
+                selectedShelves.delete(name);
+                item.classList.remove('checkbox-selected');
+                box.innerHTML = "";
+                box.classList.remove('bg-purple-600', 'border-purple-600', 'text-white');
+            }
         };
+        item.onclick = () => setSelected(!selectedShelves.has(name));
+        if (group && group.shelves.includes(name)) setSelected(true);
         c.appendChild(item);
     });
+    document.getElementById('bulkModalTitle').innerText = group ? 'Edit Manifest Group' : 'Create Manifest Group';
+    document.getElementById('manifestGroupName').value = group ? group.name : '';
+    document.getElementById('bulkSubmitBtn').innerText = group ? 'Save Group & Download QR' : 'Generate Master QR';
     document.getElementById('bulkModal').classList.remove('hidden');
 }
 function selectAllShelves(state) { document.querySelectorAll('#bulkChecklist > div').forEach(i => { const n = i.querySelector('span').innerText; if (state !== selectedShelves.has(n)) i.click(); }); }
 function closeBulkModal() { document.getElementById('bulkModal').classList.add('hidden'); }
 function processBulkSelection() {
+    const groupName = document.getElementById('manifestGroupName').value.trim();
+    if (!groupName) {
+        document.getElementById('manifestGroupName').focus();
+        return;
+    }
     if (selectedShelves.size === 0) return;
-    const list = Array.from(selectedShelves);
-    const url = `${window.location.origin + window.location.pathname}?multi=${encodeURIComponent(list.join(','))}`;
+    const shelves = [...selectedShelves].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+    let group = manifestGroups.find(item => item.id === editingManifestGroupId);
+    if (group) {
+        group.name = groupName;
+        group.shelves = shelves;
+    } else {
+        group = { id: createManifestGroupId(), name: groupName, shelves };
+        manifestGroups.push(group);
+    }
+    saveManifestGroups();
+    downloadManifestQRCode(group.name, group.shelves);
+    closeBulkModal();
+}
+
+function getManifestUrl(shelves) {
+    return `${window.location.origin + window.location.pathname}?multi=${encodeURIComponent(shelves.join(','))}`;
+}
+
+function downloadManifestQRCode(groupName, shelves) {
+    if (!shelves.length) return;
+    const url = getManifestUrl(shelves);
     const temp = document.createElement('div');
     new QRCode(temp, { text: url, width: 600, height: 600 });
     setTimeout(() => {
         const canvas = document.createElement("canvas"); canvas.width = 600; canvas.height = 700;
         const ctx = canvas.getContext("2d"); ctx.fillStyle = "white"; ctx.fillRect(0, 0, 600, 700);
-        ctx.fillStyle = "black"; ctx.font = "bold 60px Arial"; ctx.textAlign = "center";
-        ctx.fillText("MASTER QR", 300, 80);
-        ctx.drawImage(temp.querySelector('img'), 50, 120, 500, 500);
-        const link = document.createElement('a'); link.download = `MasterQR.png`; link.href = canvas.toDataURL(); link.click();
-        closeBulkModal();
+        ctx.fillStyle = "black"; ctx.font = "bold 42px Arial"; ctx.textAlign = "center";
+        ctx.fillText(groupName, 300, 80, 540);
+        const qrImage = temp.querySelector('img');
+        if (!qrImage) return;
+        ctx.drawImage(qrImage, 50, 120, 500, 500);
+        const link = document.createElement('a');
+        link.download = `${groupName.replace(/[\\/:*?"<>|]/g, '-') || 'Manifest'}.png`;
+        link.href = canvas.toDataURL();
+        link.click();
     }, 500);
 }
+
+function openGroupedModal() {
+    renderManifestGroups();
+    document.getElementById('groupsModal').classList.remove('hidden');
+}
+
+function closeGroupedModal() {
+    document.getElementById('groupsModal').classList.add('hidden');
+}
+
+function renderManifestGroups() {
+    const list = document.getElementById('manifestGroupList');
+    if (manifestGroups.length === 0) {
+        list.innerHTML = '<p class="p-6 text-center text-gray-400 text-sm">No saved groups yet. Scan an older manifest and save it from the manifest view.</p>';
+        return;
+    }
+    list.innerHTML = manifestGroups.map(group => `
+        <section class="bg-white border border-gray-200 rounded-xl p-4 text-left">
+            <div class="flex justify-between items-start gap-3">
+                <div class="min-w-0">
+                    <h3 class="font-bold text-sm text-slate-800 break-words">${escapeHtml(group.name)}</h3>
+                    <p class="text-[10px] text-slate-500 mt-1">${group.shelves.length} addresses</p>
+                </div>
+                <button type="button" data-group-action="delete" data-group-id="${escapeHtml(group.id)}" class="text-red-600 text-xs font-bold px-2 py-1" aria-label="Delete ${escapeHtml(group.name)}">Delete</button>
+            </div>
+            <p class="text-xs text-slate-600 mt-2 break-words">${group.shelves.map(escapeHtml).join(', ')}</p>
+            <div class="flex flex-wrap gap-2 mt-3">
+                <button type="button" data-group-action="open" data-group-id="${escapeHtml(group.id)}" class="bg-blue-600 text-white px-3 py-2 rounded-lg text-xs font-bold">Open</button>
+                <button type="button" data-group-action="edit" data-group-id="${escapeHtml(group.id)}" class="bg-slate-100 text-slate-700 px-3 py-2 rounded-lg text-xs font-bold">Add / edit shelves</button>
+                <button type="button" data-group-action="download" data-group-id="${escapeHtml(group.id)}" class="bg-slate-100 text-slate-700 px-3 py-2 rounded-lg text-xs font-bold">Download QR</button>
+            </div>
+        </section>
+    `).join('');
+    list.onclick = event => {
+        const button = event.target.closest('[data-group-action]');
+        if (!button) return;
+        const group = manifestGroups.find(item => item.id === button.dataset.groupId);
+        if (!group) return;
+        if (button.dataset.groupAction === 'open') {
+            window.location.href = getManifestUrl(group.shelves);
+        } else if (button.dataset.groupAction === 'edit') {
+            closeGroupedModal();
+            openBulkModal(group.id);
+        } else if (button.dataset.groupAction === 'download') {
+            downloadManifestQRCode(group.name, group.shelves);
+        } else if (button.dataset.groupAction === 'delete' && confirm(`Delete manifest group "${group.name}"?`)) {
+            manifestGroups = manifestGroups.filter(item => item.id !== group.id);
+            saveManifestGroups();
+            renderManifestGroups();
+        }
+    };
+}
+
+function saveCurrentManifestGroup(shelves) {
+    const defaultName = shelves.length <= 2 ? shelves.join(' + ') : `${shelves[0]} + ${shelves.length - 1} more`;
+    const name = prompt('Name this manifest group:', defaultName);
+    if (!name || !name.trim()) return;
+    manifestGroups.push({
+        id: createManifestGroupId(),
+        name: name.trim(),
+        shelves: [...new Set(shelves.map(resolveShelfName))]
+    });
+    saveManifestGroups();
+}
+
 async function renameShelf(old) {
     const n = prompt(`Rename ${old}:`, old); if (!n || n === old) return;
     const trimmed = n.trim().toUpperCase();
+    const oldName = normalizeShelfName(old);
+    if (!trimmed || normalizeShelfName(trimmed) === oldName) return;
     products.forEach(p => { if ((p.Location || "").trim() === old.trim()) { p.Location = trimmed; syncToCloud(p); } });
+    Object.keys(shelfAliases).forEach(alias => {
+        if (normalizeShelfName(shelfAliases[alias]) === oldName) shelfAliases[alias] = trimmed;
+    });
+    shelfAliases[oldName] = trimmed;
+    manifestGroups.forEach(group => {
+        group.shelves = [...new Set(group.shelves.map(resolveShelfName))];
+    });
+    saveShelfAliases();
+    saveManifestGroups();
     saveAndRefresh();
 }
 function resetCurrentShelf() {
@@ -728,6 +898,7 @@ function exportData() {
 }
 
 function enterManifestMode(shelfList) {
+    shelfList = [...new Set(shelfList.map(resolveShelfName))];
     document.getElementById('inputPanel').style.display = "none";
     document.getElementById('standardShelfView').style.display = "none";
     document.getElementById('bulkBtnHeader').style.display = "none";
@@ -741,7 +912,15 @@ function enterManifestMode(shelfList) {
     search.autocomplete = 'off';
     search.placeholder = 'Search products by name or EAN...';
     search.setAttribute('aria-label', 'Search products by name or EAN');
-    search.className = 'w-full p-3 border rounded-xl shadow-sm focus:ring-2 focus:ring-blue-500 outline-none text-sm';
+    search.className = 'min-w-0 flex-1 p-3 border rounded-xl shadow-sm focus:ring-2 focus:ring-blue-500 outline-none text-sm';
+    const toolbar = document.createElement('div');
+    toolbar.className = 'flex gap-2 items-center';
+    const saveGroupButton = document.createElement('button');
+    saveGroupButton.type = 'button';
+    saveGroupButton.className = 'shrink-0 bg-slate-800 text-white px-3 py-3 rounded-xl text-xs font-bold';
+    saveGroupButton.innerText = 'Save group';
+    saveGroupButton.onclick = () => saveCurrentManifestGroup(shelfList);
+    toolbar.append(search, saveGroupButton);
     const container = document.createElement('div');
     container.className = "space-y-4 pb-20";
     const renderManifest = () => {
@@ -780,7 +959,7 @@ function enterManifestMode(shelfList) {
         });
     };
     search.addEventListener('input', renderManifest);
-    mainArea.appendChild(search);
+    mainArea.appendChild(toolbar);
     mainArea.appendChild(container);
     renderManifest();
 }
