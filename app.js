@@ -770,8 +770,14 @@ function enterManifestMode(shelfList) {
                 return `<div class="p-4 border-b last:border-0 text-left"><div class="font-bold text-[10px] text-slate-400 uppercase mb-1">ID: ${escapeHtml(product['Product ID'])}</div><div class="font-bold text-slate-800 text-sm">${escapeHtml(product.Nimi || '')}</div>${eanMarkup}</div>`;
             }).join('');
             const emptyMessage = query ? '' : '<p class="p-4 text-center text-gray-300 text-xs italic">Empty</p>';
-            return `<section class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden text-left"><div class="bg-slate-800 text-white p-3 font-black uppercase italic text-xs flex justify-between"><span>${escapeHtml(name)}</span><span class="opacity-50">${shelfItems.length} items</span></div><div class="p-1">${itemMarkup || emptyMessage}</div></section>`;
+            return `<section class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden text-left"><div class="bg-slate-800 text-white p-3 font-black uppercase italic text-xs flex justify-between items-center gap-3"><span>${escapeHtml(name)}</span><div class="flex items-center gap-3"><span class="opacity-50">${shelfItems.length} items</span><button type="button" data-edit-shelf="${escapeHtml(name)}" class="bg-white/10 hover:bg-white/20 px-3 py-1 rounded font-bold normal-case" aria-label="Edit shelf ${escapeHtml(name)}">Edit</button></div></div><div class="p-1">${itemMarkup || emptyMessage}</div></section>`;
         }).join('');
+        container.querySelectorAll('[data-edit-shelf]').forEach(button => {
+            button.addEventListener('click', () => {
+                const shelfName = button.dataset.editShelf;
+                window.location.href = `${window.location.origin + window.location.pathname}?shelf=${encodeURIComponent(shelfName)}`;
+            });
+        });
     };
     search.addEventListener('input', renderManifest);
     mainArea.appendChild(search);
