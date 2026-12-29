@@ -12,7 +12,6 @@ let spreadsheetSearchTimer = null;
 let manifestGroups = [];
 let shelfAliases = {};
 let editingManifestGroupId = null;
-let xlsxLoadCallbacks = [];
 
 const escapeHtml = (str) => {
     return String(str)
@@ -24,9 +23,11 @@ const escapeHtml = (str) => {
 };
 
 const normalizeText = (str) => {
-    const text = String(str);
-    const normalized = typeof text.normalize === 'function' ? text.normalize("NFD") : text;
-    return normalized.replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    return String(str)
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .trim();
 };
 
 const normalizeShelfName = (value) => {
@@ -62,17 +63,6 @@ function resolveShelfName(name) {
 
 function createManifestGroupId() {
     return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function getQueryParameter(name) {
-    const query = window.location.search.replace(/^\?/, '').split('&');
-    for (let i = 0; i < query.length; i++) {
-        const pair = query[i].split('=');
-        if (decodeURIComponent(pair[0].replace(/\+/g, ' ')) === name) {
-            return decodeURIComponent((pair.slice(1).join('=') || '').replace(/\+/g, ' '));
-        }
-    }
-    return null;
 }
 
 window.onload = () => {
@@ -113,26 +103,22 @@ window.onload = () => {
             shelves: [...new Set(group.shelves.map(normalizeShelfName).filter(Boolean))]
         })) : [];
     const storedAliases = readLocalJson(SHELF_ALIASES_KEY, {});
-    shelfAliases = {};
-    if (storedAliases && typeof storedAliases === 'object' && !Array.isArray(storedAliases)) {
-        Object.keys(storedAliases).forEach(oldName => {
-            const normalizedOldName = normalizeShelfName(oldName);
-            const normalizedNewName = normalizeShelfName(storedAliases[oldName]);
-            if (normalizedOldName && normalizedNewName) shelfAliases[normalizedOldName] = normalizedNewName;
-        });
-    }
+    shelfAliases = storedAliases && typeof storedAliases === 'object' && !Array.isArray(storedAliases)
+        ? Object.fromEntries(Object.entries(storedAliases).map(([oldName, newName]) => [normalizeShelfName(oldName), normalizeShelfName(newName)]).filter(([oldName, newName]) => oldName && newName))
+        : {};
 
     updateStats();
     renderProductList("");
     renderDropZone();
 
-    const shelfFromUrl = getQueryParameter('shelf');
-    const multiFromUrl = getQueryParameter('multi');
+    const urlParams = new URLSearchParams(window.location.search);
+    const shelfFromUrl = urlParams.get('shelf');
+    const multiFromUrl = urlParams.get('multi');
 
     if (multiFromUrl) {
-        enterManifestMode(multiFromUrl.split(',').map(s => decodeURIComponent(s)));
+        enterManifestMode(multiFromUrl.split(','));
     } else if (shelfFromUrl) {
-        setRow(decodeURIComponent(shelfFromUrl));
+        setRow(shelfFromUrl);
     }
 
     setInterval(() => { pullFromCloud(true); }, 30000);
@@ -148,6 +134,25 @@ window.onload = () => {
 };
 
 function toggleSearchPanel() {
+    const panel = document.getElementById('inputPanel');
+    const header = document.querySelector('.sticky-search');
+    if (!panel || !header) return;
+
+    panel.classList.toggle('collapsed');
+    header.classList.toggle('collapsed');
+
+    const btn = document.getElementById('toggleSearchBtn');
+    const isCollapsed = panel.classList.contains('collapsed');
+    if (isCollapsed) {
+        btn.innerText = '▼';
+        btn.title = 'Expand search/products';
+    } else {
+        btn.innerText = '▲';
+        btn.title = 'Collapse search/products';
+    }
+}
+
+function renderProductList(query = "") {
     const panel = document.getElementById('inputPanel');
     const header = document.querySelector('.sticky-search');
     if (!panel || !header) return;
@@ -556,8 +561,8 @@ function renderSpreadsheetView() {
 
 function saveSpreadsheetChanges() {
     const rows = document.querySelectorAll('#spreadsheetTableBody tr');
-    Array.prototype.forEach.call(rows, row => {
-        const id = row.getAttribute('data-id');
+    rows.forEach(row => {
+        const id = row.dataset.id;
         if (!id) return;
         const locationInput = row.querySelector('.spreadsheet-location-input');
         if (!locationInput) return;
@@ -701,16 +706,12 @@ function openBulkModal(groupId = null) {
                 selectedShelves.add(name);
                 item.classList.add('checkbox-selected');
                 box.innerHTML = "✓";
-                box.classList.add('bg-purple-600');
-                box.classList.add('border-purple-600');
-                box.classList.add('text-white');
+                box.classList.add('bg-purple-600', 'border-purple-600', 'text-white');
             } else {
                 selectedShelves.delete(name);
                 item.classList.remove('checkbox-selected');
                 box.innerHTML = "";
-                box.classList.remove('bg-purple-600');
-                box.classList.remove('border-purple-600');
-                box.classList.remove('text-white');
+                box.classList.remove('bg-purple-600', 'border-purple-600', 'text-white');
             }
         };
         item.onclick = () => setSelected(!selectedShelves.has(name));
@@ -722,12 +723,7 @@ function openBulkModal(groupId = null) {
     document.getElementById('bulkSubmitBtn').innerText = group ? 'Save Group & Download QR' : 'Generate Master QR';
     document.getElementById('bulkModal').classList.remove('hidden');
 }
-function selectAllShelves(state) {
-    Array.prototype.forEach.call(document.querySelectorAll('#bulkChecklist > div'), item => {
-        const name = item.querySelector('span').innerText;
-        if (state !== selectedShelves.has(name)) item.click();
-    });
-}
+function selectAllShelves(state) { document.querySelectorAll('#bulkChecklist > div').forEach(i => { const n = i.querySelector('span').innerText; if (state !== selectedShelves.has(n)) i.click(); }); }
 function closeBulkModal() { document.getElementById('bulkModal').classList.add('hidden'); }
 function processBulkSelection() {
     const groupName = document.getElementById('manifestGroupName').value.trim();
@@ -807,23 +803,18 @@ function renderManifestGroups() {
         </section>
     `).join('');
     list.onclick = event => {
-        let button = event.target;
-        while (button && button !== list && !(button.getAttribute && button.getAttribute('data-group-action'))) {
-            button = button.parentNode;
-        }
-        if (!button || button === list) return;
-        const action = button.getAttribute('data-group-action');
-        const groupId = button.getAttribute('data-group-id');
-        const group = manifestGroups.find(item => item.id === groupId);
+        const button = event.target.closest('[data-group-action]');
+        if (!button) return;
+        const group = manifestGroups.find(item => item.id === button.dataset.groupId);
         if (!group) return;
-        if (action === 'open') {
+        if (button.dataset.groupAction === 'open') {
             window.location.href = getManifestUrl(group.shelves);
-        } else if (action === 'edit') {
+        } else if (button.dataset.groupAction === 'edit') {
             closeGroupedModal();
             openBulkModal(group.id);
-        } else if (action === 'download') {
+        } else if (button.dataset.groupAction === 'download') {
             downloadManifestQRCode(group.name, group.shelves);
-        } else if (action === 'delete' && confirm(`Delete manifest group "${group.name}"?`)) {
+        } else if (button.dataset.groupAction === 'delete' && confirm(`Delete manifest group "${group.name}"?`)) {
             manifestGroups = manifestGroups.filter(item => item.id !== group.id);
             saveManifestGroups();
             renderManifestGroups();
@@ -882,53 +873,17 @@ function escapeCsv(value) {
     return `"${str.replace(/"/g, '""')}"`;
 }
 
-function ensureSpreadsheetLibrary(callback) {
-    if (typeof XLSX !== 'undefined') {
-        callback();
-        return;
-    }
-    xlsxLoadCallbacks.push(callback);
-    if (xlsxLoadCallbacks.length > 1) return;
-
-    const script = document.createElement('script');
-    script.src = 'vendor/xlsx-0.18.5.min.js';
-    script.onload = () => {
-        const callbacks = xlsxLoadCallbacks;
-        xlsxLoadCallbacks = [];
-        callbacks.forEach(onLoaded => onLoaded());
-    };
-    script.onerror = () => {
-        xlsxLoadCallbacks = [];
-        alert('Export library could not be loaded. Check the connection and try again.');
-    };
-    document.getElementsByTagName('head')[0].appendChild(script);
-}
-
 function exportData() {
     if (products.length === 0) return;
-    if (typeof XLSX === 'undefined') {
-        ensureSpreadsheetLibrary(exportData);
-        return;
-    }
     const sample = products[0];
     const headers = sample._rawRow ? Object.keys(sample._rawRow) : ['Product ID', 'Tootekood', 'Nimi', 'EAN13', 'Stock Location', 'Location'];
 
-    let hasOversizedCell = false;
     const rows = products.map(p => {
         const rawRow = p._rawRow ? { ...p._rawRow } : {};
         rawRow['Stock Location'] = p.Location || p['Stock Location'] || '';
         rawRow['Location'] = rawRow['Location'] || '';
-        return headers.map(h => {
-            const value = rawRow[h] ?? '';
-            if (typeof value === 'string' && value.length > 32767) {
-                hasOversizedCell = true;
-                return value.slice(0, 32767);
-            }
-            return value;
-        });
+        return headers.map(h => rawRow[h] ?? '');
     });
-
-    if (hasOversizedCell) alert('Some text was shortened to Excel\'s 32,767-character cell limit in this export.');
 
     const worksheetData = [headers, ...rows];
     const worksheet = XLSX.utils.aoa_to_sheet(worksheetData);
@@ -996,9 +951,9 @@ function enterManifestMode(shelfList) {
             const emptyMessage = query ? '' : '<p class="p-4 text-center text-gray-300 text-xs italic">Empty</p>';
             return `<section class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden text-left"><div class="bg-slate-800 text-white p-3 font-black uppercase italic text-xs flex justify-between items-center gap-3"><span>${escapeHtml(name)}</span><div class="flex items-center gap-3"><span class="opacity-50">${shelfItems.length} items</span><button type="button" data-edit-shelf="${escapeHtml(name)}" class="bg-white/10 hover:bg-white/20 px-3 py-1 rounded font-bold normal-case" aria-label="Edit shelf ${escapeHtml(name)}">Edit</button></div></div><div class="p-1">${itemMarkup || emptyMessage}</div></section>`;
         }).join('');
-        Array.prototype.forEach.call(container.querySelectorAll('[data-edit-shelf]'), button => {
+        container.querySelectorAll('[data-edit-shelf]').forEach(button => {
             button.addEventListener('click', () => {
-                const shelfName = button.getAttribute('data-edit-shelf');
+                const shelfName = button.dataset.editShelf;
                 window.location.href = `${window.location.origin + window.location.pathname}?shelf=${encodeURIComponent(shelfName)}`;
             });
         });
