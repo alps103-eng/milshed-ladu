@@ -7,12 +7,19 @@
     <script>
         (function () {
             var forceLegacy = /(?:^|[?&])legacy=1(?:&|$)/.test(window.location.search);
-            var legacy = forceLegacy || !window.Promise || !window.URLSearchParams || !window.Set || !Array.prototype.includes;
+            var userAgent = navigator.userAgent || '';
+            var oldIOS = /(?:iPhone|iPad|iPod).*OS (?:[6-9]|10)_/i.test(userAgent);
+            var supportsModernSyntax = false;
+            try {
+                new Function('async function test(){ await Promise.resolve(); }');
+                supportsModernSyntax = true;
+            } catch (error) {}
+            var legacy = forceLegacy || oldIOS || !supportsModernSyntax || !window.Promise || !window.URLSearchParams || !window.Set || !Array.prototype.includes;
             window.milshedLegacyMode = legacy;
             if (legacy) {
                 document.documentElement.className += ' legacy-mode';
                 document.write('<link rel="stylesheet" href="vendor/tailwind-1.9.6.min.css">');
-                document.write('<link rel="stylesheet" href="legacy.css?v=ios6-20261229-r4">');
+                document.write('<link rel="stylesheet" href="legacy.css?v=ios6-20261229-r5">');
             } else {
                 document.write('<script src="https://cdn.tailwindcss.com"><\/script>');
             }
@@ -205,8 +212,8 @@
     </script>
     <script>
         (function () {
-            var dataFile = window.milshedLegacyMode ? 'data-legacy.js?v=ios6-20261229-r4' : 'data.js';
-            var appFile = window.milshedLegacyMode ? 'app-legacy.js?v=ios6-20261229-r4' : 'app.js?v=ios6-20261229-r4';
+            var dataFile = window.milshedLegacyMode ? 'data-legacy.js?v=ios6-20261229-r5' : 'data.js';
+            var appFile = window.milshedLegacyMode ? 'app-legacy.js?v=ios6-20261229-r5' : 'app.js?v=ios6-20261229-r5';
             document.write('<script src="' + dataFile + '"><\/script>');
             document.write('<script src="' + appFile + '"><\/script>');
         }());
