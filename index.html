@@ -43,7 +43,7 @@
             if (legacy) {
                 document.documentElement.className += ' legacy-mode';
                 document.write('<link rel="stylesheet" href="vendor/tailwind-1.9.6.min.css">');
-                document.write('<link rel="stylesheet" href="legacy.css?v=ios6-20261229-r6">');
+                document.write('<link rel="stylesheet" href="legacy.css?v=ios6-20261229-r7">');
             } else {
                 document.write('<script src="https://cdn.tailwindcss.com"><\/script>');
             }
@@ -241,8 +241,8 @@
     </script>
     <script>
         (function () {
-            var dataFile = window.milshedLegacyMode ? 'data-legacy.js?v=ios6-20261229-r6' : 'data.js';
-            var appFile = window.milshedLegacyMode ? 'app-legacy.js?v=ios6-20261229-r6' : 'app.js?v=ios6-20261229-r6';
+            var dataFile = window.milshedLegacyMode ? 'data-legacy.js?v=ios6-20261229-r7' : 'data.js';
+            var appFile = window.milshedLegacyMode ? 'app-legacy.js?v=ios6-20261229-r7' : 'app.js?v=ios6-20261229-r7';
             document.write('<script src="' + dataFile + '"><\/script>');
             document.write('<script src="' + appFile + '"><\/script>');
         }());

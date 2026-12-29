@@ -4,6 +4,7 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 BABEL_FILE="${TMPDIR:-/tmp}/milshed-babel-standalone-7.26.10.min.js"
 JSC="/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc"
+ASSET_VERSION="ios6-data-r7"
 
 mkdir -p "$ROOT/vendor"
 curl -L --fail --silent --show-error \
@@ -42,5 +43,17 @@ var legacyProducts = productData.map(function (product) {
     };
 });
 writeFile("data-legacy.js", "var productData = " + JSON.stringify(legacyProducts) + ";");
-print("Built iOS 6 app and reduced product data");
+var chunkSize = 600;
+var chunkCount = Math.ceil(legacyProducts.length / chunkSize);
+var loader = "window.productData = [];\n";
+for (var chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++) {
+    var chunkNumber = ("0" + (chunkIndex + 1)).slice(-2);
+    var chunkName = "data-legacy-" + chunkNumber + ".js";
+    var chunkProducts = legacyProducts.slice(chunkIndex * chunkSize, (chunkIndex + 1) * chunkSize);
+    var chunkSource = "window.productData = (window.productData || []).concat(" + JSON.stringify(chunkProducts) + ");";
+    writeFile(chunkName, chunkSource);
+    loader += "document.write(\"<script src=\\\"" + chunkName + "?v=ios6-data-r7\\\"></script>\");\n";
+}
+writeFile("data-legacy.js", loader);
+print("Built iOS 6 app and " + chunkCount + " product-data chunks");
 '
