@@ -29,6 +29,7 @@ var spreadsheetSearchTimer = null;
 var manifestGroups = [];
 var shelfAliases = {};
 var editingManifestGroupId = null;
+var xlsxLoadCallbacks = [];
 var escapeHtml = function escapeHtml(str) {
   return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 };
@@ -1156,19 +1157,52 @@ function escapeCsv(value) {
   var str = value === null || value === undefined ? '' : String(value);
   return "\"".concat(str.replace(/"/g, '""'), "\"");
 }
+function ensureSpreadsheetLibrary(callback) {
+  if (typeof XLSX !== 'undefined') {
+    callback();
+    return;
+  }
+  xlsxLoadCallbacks.push(callback);
+  if (xlsxLoadCallbacks.length > 1) return;
+  var script = document.createElement('script');
+  script.src = 'vendor/xlsx-0.18.5.min.js';
+  script.onload = function () {
+    var callbacks = xlsxLoadCallbacks;
+    xlsxLoadCallbacks = [];
+    callbacks.forEach(function (onLoaded) {
+      return onLoaded();
+    });
+  };
+  script.onerror = function () {
+    xlsxLoadCallbacks = [];
+    alert('Export library could not be loaded. Check the connection and try again.');
+  };
+  document.getElementsByTagName('head')[0].appendChild(script);
+}
 function exportData() {
   if (products.length === 0) return;
+  if (typeof XLSX === 'undefined') {
+    ensureSpreadsheetLibrary(exportData);
+    return;
+  }
   var sample = products[0];
   var headers = sample._rawRow ? Object.keys(sample._rawRow) : ['Product ID', 'Tootekood', 'Nimi', 'EAN13', 'Stock Location', 'Location'];
+  var hasOversizedCell = false;
   var rows = products.map(function (p) {
     var rawRow = p._rawRow ? _objectSpread({}, p._rawRow) : {};
     rawRow['Stock Location'] = p.Location || p['Stock Location'] || '';
     rawRow['Location'] = rawRow['Location'] || '';
     return headers.map(function (h) {
       var _rawRow$h;
-      return (_rawRow$h = rawRow[h]) !== null && _rawRow$h !== void 0 ? _rawRow$h : '';
+      var value = (_rawRow$h = rawRow[h]) !== null && _rawRow$h !== void 0 ? _rawRow$h : '';
+      if (typeof value === 'string' && value.length > 32767) {
+        hasOversizedCell = true;
+        return value.slice(0, 32767);
+      }
+      return value;
     });
   });
+  if (hasOversizedCell) alert('Some text was shortened to Excel\'s 32,767-character cell limit in this export.');
   var worksheetData = [headers].concat(_toConsumableArray(rows));
   var worksheet = XLSX.utils.aoa_to_sheet(worksheetData);
   var workbook = XLSX.utils.book_new();

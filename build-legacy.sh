@@ -5,9 +5,22 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 BABEL_FILE="${TMPDIR:-/tmp}/milshed-babel-standalone-7.26.10.min.js"
 JSC="/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc"
 
+mkdir -p "$ROOT/vendor"
 curl -L --fail --silent --show-error \
     https://unpkg.com/@babel/standalone@7.26.10/babel.min.js \
     -o "$BABEL_FILE"
+curl -L --fail --silent --show-error \
+    https://cdn.jsdelivr.net/npm/core-js@2.6.12/client/shim.min.js \
+    -o "$ROOT/vendor/core-js-2.6.12.min.js"
+curl -L --fail --silent --show-error \
+    https://unpkg.com/tailwindcss@1.9.6/dist/tailwind.min.css \
+    -o "$ROOT/vendor/tailwind-1.9.6.min.css"
+curl -L --fail --silent --show-error \
+    https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js \
+    -o "$ROOT/vendor/qrcodejs-1.0.0.min.js"
+curl -L --fail --silent --show-error \
+    https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js \
+    -o "$ROOT/vendor/xlsx-0.18.5.min.js"
 
 cd "$ROOT"
 "$JSC" -e '

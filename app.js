@@ -12,6 +12,7 @@ let spreadsheetSearchTimer = null;
 let manifestGroups = [];
 let shelfAliases = {};
 let editingManifestGroupId = null;
+let xlsxLoadCallbacks = [];
 
 const escapeHtml = (str) => {
     return String(str)
@@ -881,17 +882,53 @@ function escapeCsv(value) {
     return `"${str.replace(/"/g, '""')}"`;
 }
 
+function ensureSpreadsheetLibrary(callback) {
+    if (typeof XLSX !== 'undefined') {
+        callback();
+        return;
+    }
+    xlsxLoadCallbacks.push(callback);
+    if (xlsxLoadCallbacks.length > 1) return;
+
+    const script = document.createElement('script');
+    script.src = 'vendor/xlsx-0.18.5.min.js';
+    script.onload = () => {
+        const callbacks = xlsxLoadCallbacks;
+        xlsxLoadCallbacks = [];
+        callbacks.forEach(onLoaded => onLoaded());
+    };
+    script.onerror = () => {
+        xlsxLoadCallbacks = [];
+        alert('Export library could not be loaded. Check the connection and try again.');
+    };
+    document.getElementsByTagName('head')[0].appendChild(script);
+}
+
 function exportData() {
     if (products.length === 0) return;
+    if (typeof XLSX === 'undefined') {
+        ensureSpreadsheetLibrary(exportData);
+        return;
+    }
     const sample = products[0];
     const headers = sample._rawRow ? Object.keys(sample._rawRow) : ['Product ID', 'Tootekood', 'Nimi', 'EAN13', 'Stock Location', 'Location'];
 
+    let hasOversizedCell = false;
     const rows = products.map(p => {
         const rawRow = p._rawRow ? { ...p._rawRow } : {};
         rawRow['Stock Location'] = p.Location || p['Stock Location'] || '';
         rawRow['Location'] = rawRow['Location'] || '';
-        return headers.map(h => rawRow[h] ?? '');
+        return headers.map(h => {
+            const value = rawRow[h] ?? '';
+            if (typeof value === 'string' && value.length > 32767) {
+                hasOversizedCell = true;
+                return value.slice(0, 32767);
+            }
+            return value;
+        });
     });
+
+    if (hasOversizedCell) alert('Some text was shortened to Excel\'s 32,767-character cell limit in this export.');
 
     const worksheetData = [headers, ...rows];
     const worksheet = XLSX.utils.aoa_to_sheet(worksheetData);

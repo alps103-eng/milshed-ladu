@@ -11,14 +11,14 @@
             window.milshedLegacyMode = legacy;
             if (legacy) {
                 document.documentElement.className += ' legacy-mode';
-                document.write('<link rel="stylesheet" href="https://unpkg.com/tailwindcss@1.9.6/dist/tailwind.min.css">');
-                document.write('<link rel="stylesheet" href="legacy.css?v=ios6-20261229-r2">');
+                document.write('<link rel="stylesheet" href="vendor/tailwind-1.9.6.min.css">');
+                document.write('<link rel="stylesheet" href="legacy.css?v=ios6-20261229-r4">');
             } else {
                 document.write('<script src="https://cdn.tailwindcss.com"><\/script>');
             }
         }());
     </script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="vendor/qrcodejs-1.0.0.min.js"></script>
     <style>
         body { touch-action: pan-y; position: fixed; width: 100%; height: 100%; }
         .product-card { touch-action: manipulation; transition: all 0.2s; }
@@ -200,14 +200,13 @@
 
     <script>
         if (window.milshedLegacyMode) {
-            document.write('<script src="https://cdn.jsdelivr.net/npm/core-js@2.6.12/client/shim.min.js"><\/script>');
+            document.write('<script src="vendor/core-js-2.6.12.min.js"><\/script>');
         }
     </script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script>
         (function () {
-            var dataFile = window.milshedLegacyMode ? 'data-legacy.js?v=ios6-20261229-r2' : 'data.js';
-            var appFile = window.milshedLegacyMode ? 'app-legacy.js?v=ios6-20261229-r2' : 'app.js?v=ios6-20261229-r2';
+            var dataFile = window.milshedLegacyMode ? 'data-legacy.js?v=ios6-20261229-r4' : 'data.js';
+            var appFile = window.milshedLegacyMode ? 'app-legacy.js?v=ios6-20261229-r4' : 'app.js?v=ios6-20261229-r4';
             document.write('<script src="' + dataFile + '"><\/script>');
             document.write('<script src="' + appFile + '"><\/script>');
         }());
